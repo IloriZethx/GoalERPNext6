@@ -1,0 +1,83 @@
+Goal:
+بناء نسخة مبدئية قابلة للتشغيل من نظام إدارة شركة إنشائية متكامل على أساس ERPNext (Frappe Framework) مع تخصيص موديول "Construction" يتضمن:
+- إدارة مشاريع (projects, tasks, photos, daily reports)
+- إدارة مواد ومخزون (items, warehouses, stock movements, BOM)
+- وحدة خرسانة جاهزة (concrete orders, batches, dispatches, POD)
+- تطبيق سائق خفيف (mobile API endpoints لرفع GPS وPOD)
+- ربط بسيط لمحرك التحسين (خوارزمية scheduling / OR-Tools لاحقًا)
+
+Requirements:
+1. كل عمل يكون في Git (fork أو clone من https://github.com/frappe/erpnext ثم إنشاء custom app في نفس bench).
+2. اتبع أفضل ممارسات Frappe: ابدأ بـ bench، أنشئ site dev، أنشئ app جديد باسم `construction_core`، ثم أضف DocTypes وAPI وtests.
+3. تحقق من رخصة مشروع ERPNext واحتفظ بسجل (ERPNext repo - GPL-3.0 / Frappe org). :contentReference[oaicite:1]{index=1}
+4. أدرج README واضح يشرح كيفية تشغيل المشروع محلياً وملخص DB schema وendpoints.
+
+Deliverables (قابلة للتشغيل محلياً):
+- repo جديد (fork/branch) يحتوي على:
+  - `construction_core` (Frappe app) مع DocTypes: Project, Task, Item, Warehouse, StockMovement, Purchase, ConsumptionRecord, Truck, Driver, ConcreteOrder, Batch, Dispatch, Photo.
+  - مثال على SQL/fixtures أو fixtures.json لبيانات عيّنة (sample data).
+  - API endpoints (REST) موثّقة في ملف `openapi.yml` أو `endpoints.md`.
+  - اختبارات وحدة (unit tests) أساسية لكل DocType وواحد أو اثنين لـ dispatch flow.
+  - ملف نشر / تعليمات Docker Compose أو استخدام frappe/erpnext docker (إن أمكن).
+
+Technical steps (نُفّذ حرفياً):
+1. إعداد بيئة bench محليّة:
+   - `bench init frappe-bench --frappe-branch version-14`  # أو أحدث فرع مستقر حسب الوثائق
+   - `cd frappe-bench`
+   - `bench new-site dev.local`  # اتبع prompts لإعداد db user, admin password
+   - `bench get-app erpnext https://github.com/frappe/erpnext`  # clone app
+   - `bench install-app erpnext --site dev.local`
+   (راجع توثيق bench للأوامر الدقيقة). :contentReference[oaicite:2]{index=2}
+
+2. إنشاء تطبيق مخصص:
+   - `bench new-app construction_core`
+   - أضف `construction_core` إلى bench (`bench --site dev.local install-app construction_core` بعد استنساخ الريبو داخل `apps`).
+
+3. تصميم DocTypes الأساسية (ابدأ بإنشاء DocTypes عبر `bench` أو UI Developer > DocType أو كـ JSON/py modules):
+   - ConcreteOrder: fields = project, requested_m3 (Decimal), mix_type (Select), delivery_window_start (Datetime), delivery_window_end (Datetime), status.
+   - Batch: plant_id, batch_time, mix_type, expiry_time, batch_qty.
+   - Dispatch: order (link), batch (link), truck (link), driver (link), assigned_at, eta, actual_arrival, delivered_qty, pod_photo (Attach).
+   - Items/Stock, ConsumptionRecord كما في الـ ERD المطلوب.
+   (كل DocType يُرفق بال-permissions وال-role-based access).
+
+4. APIs وwebhooks:
+   - أنشئ REST endpoints باستخدام `frappe.whitelist()` في server scripts أو API controllers:
+     - `POST /api/method/construction_core.api.create_concrete_order`
+     - `POST /api/method/construction_core.api.assign_dispatch`
+     - `POST /api/method/construction_core.api.complete_dispatch` (upload POD)
+     - `POST /api/method/construction_core.api.driver_update_position` (driver_id, lat, lng, timestamp)
+   - وثّق كل endpoint في `endpoints.md`.
+
+5. Mobile driver flow:
+   - Minimal app: مجرد POST requests من جهاز أندرويد (Postman scripts acceptable initially)
+   - Endpoints: accept GPS every 30s/60s, accept POD (image + qty + signature encoded).
+
+6. Scheduling/optimization:
+   - أضف skeleton integration مع Google OR-Tools أو مكتبة محلية:
+     - ملف `construction_core/utils/scheduler.py` مع دالة `optimize_dispatch(orders, trucks, batches)` تُرجع assignments.
+     - تحقق أولي: run `python -m construction_core.utils.scheduler --sample`.
+
+7. Tests & CI:
+   - أضف `tests/test_dispatch.py` لتغطية حالة: طلب خرسانة → إنشاء دفعة → تعيين شاحنة → إكمال POD.
+   - أنشئ GitHub Actions workflow `ci.yml` لتشغيل `bench test` أو script يثبت بيئة اختبار خفيفة (فضلاً استخدم Docker for reproducibility).
+
+8. Security & license:
+   - تأكد من الاحتفاظ بإشعارات رخصة GPL عند نسخ/تعديل الملفات الأساسية من ERPNext.
+   - لا تدمج أي تبعية مدفوعة بدون ترخيص.
+   - اضبط roles/permissions لكل DocType (Project Manager, Inventory Manager, Dispatcher, Driver).
+
+Tips for the agent:
+- لو واجهت صعوبات أثناء `bench init` احضر logs وارجع إلى توثيق frappe (installation/bench docs). :contentReference[oaicite:3]{index=3}
+- اختبر محلياً قبل رفع أي PR: `bench start` ثم تفاعل مع واجهة الـ Desk.
+- كل ميزة صغيرة: أنشئ branch منفصل وPR مع وصف وتست واحد على الأقل.
+- اكتب README بالعربية والإنجليزية مختصر + خطوات التشغيل.
+
+Success criteria:
+- يمكن تشغيل site dev.local وفتح Desk و رؤية App `construction_core`.
+- يمكنك إنشاء Concrete Order عبر UI و رؤية dispatch assignment عبر API.
+- رفع POD من endpoint يُسجل صورة ويغير حالة dispatch إلى `delivered`.
+
+Output required from agent (in the PR / final message):
+- رابط repo (fork/branch) مع commit history واضح.
+- ملف README يشرح خطوات التشغيل وال-endpoints.
+- مقطع فيديو/سcreenshot يبيّن flow (اختياري لكن مرغوب).
