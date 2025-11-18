@@ -8,7 +8,7 @@ export const translations = {
       purchasing: "المشتريات",
       concrete: "الخرسانة الجاهزة",
       fleet: "الأسطول",
-      hr: "الموارد البشرية",
+      hr: "RH",
       reports: "التقارير",
     },
 
@@ -327,6 +327,7 @@ export const translations = {
       purchasing: "Purchasing",
       concrete: "Ready-Mix Concrete",
       fleet: "Fleet",
+      hr: "RH",
       reports: "Reports",
     },
 
